@@ -1,0 +1,49 @@
+{
+  "name": "@flora-suite/server",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --hot src/index.ts",
+    "start": "bun run src/index.ts",
+    "build": "bun build src/index.ts --outdir ./dist --target bun",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src/",
+    "lint:fix": "eslint src/ --fix",
+    "test": "bun test",
+    "test:unit": "bun test tests/unit",
+    "test:integration": "bun test tests/integration",
+    "test:e2e": "bun test tests/e2e",
+    "test:watch": "bun test --watch",
+    "test:coverage": "bun test --coverage",
+    "docker:dev": "docker compose -f docker/docker-compose.yml up -d",
+    "docker:dev:down": "docker compose -f docker/docker-compose.yml down",
+    "docker:dev:logs": "docker compose -f docker/docker-compose.yml logs -f app",
+    "docker:dev:db": "docker compose -f docker/docker-compose.yml up -d postgres redis",
+    "docker:studio": "docker compose -f docker/docker-compose.yml --profile tools up -d drizzle-studio",
+    "docker:build": "docker build -t flora-server .",
+    "docker:prod": "docker compose -f docker/docker-compose.prod.yml up -d",
+    "docker:prod:down": "docker compose -f docker/docker-compose.prod.yml down"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "^0.4.2",
+    "@lichtblick/rosbag": "^1.0.0",
+    "@lichtblick/rosmsg": "^1.0.0",
+    "@lichtblick/rosmsg-serialization": "^1.0.0",
+    "@lichtblick/rostime": "^1.0.0",
+    "@mcap/core": "^2.1.7",
+    "drizzle-orm": "^0.38.3",
+    "hono": "^4.11.1",
+    "nanoid": "^5.0.9",
+    "postgres": "^3.4.5",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/node": "^22.10.2",
+    "drizzle-kit": "^0.30.1"
+  }
+}
