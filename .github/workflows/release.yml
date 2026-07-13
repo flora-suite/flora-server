@@ -1,0 +1,56 @@
+name: Release CLI
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing vX.Y.Z tag to release
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install packaging tools
+        run: sudo apt-get update && sudo apt-get install -y zip rpm
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build release assets
+        env:
+          RELEASE_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: bun run release:package
+      - name: Verify Linux executable
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          test -x dist/bin/flora-server-linux-x64
+          test "$(dist/bin/flora-server-linux-x64 --version)" = "flora-server ${TAG#v}"
+          test -n "$(dist/bin/flora-server-linux-x64 --help)"
+      - name: Verify release archives and packages
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          for asset in dist/*.tar.gz dist/*.zip dist/*.deb dist/*.rpm; do test -s "$asset"; done
+          tar -tzf dist/flora-server-${TAG#v}-linux-x64.tar.gz | grep -qx './flora-server'
+          unzip -Z1 dist/flora-server-${TAG#v}-windows-x64.zip | grep -qx 'flora-server.exe'
+          dpkg-deb -c dist/flora-server-${TAG#v}-linux-x64.deb | grep -q 'usr/bin/flora-server'
+          rpm -qlp dist/flora-server-${TAG#v}-linux-x64.rpm | grep -qx '/usr/bin/flora-server'
+          (cd dist && sha256sum -c checksums.txt)
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: gh release create "$TAG" dist/*.tar.gz dist/*.zip dist/*.deb dist/*.rpm dist/checksums.txt --generate-notes

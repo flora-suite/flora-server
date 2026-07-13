@@ -45,6 +45,84 @@ bun run dev
 
 Server will be available at http://localhost:3000
 
+## Install
+
+GitHub Releases are the only source of prebuilt binaries. Published binary assets
+are hosted in `flora-suite/flora-server`.
+
+### macOS and Linux
+
+Install the latest release with:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/flora-suite/flora-server/main/scripts/install.sh | sh
+```
+
+Install a specific release or choose a different directory:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/flora-suite/flora-server/main/scripts/install.sh | sh -s -- --version v0.1.0
+curl -fsSL https://raw.githubusercontent.com/flora-suite/flora-server/main/scripts/install.sh | INSTALL_DIR=/usr/local/bin sh
+```
+
+The installer detects the CPU architecture and, on Linux, glibc versus musl. It
+checks the downloaded archive against the release `checksums.txt`, installs to
+`~/.local/bin` by default, and only tells you how to update `PATH`; it never edits
+your shell configuration. To uninstall, remove the installed binary:
+
+```sh
+rm "${INSTALL_DIR:-$HOME/.local/bin}/flora-server"
+```
+
+### Windows
+
+Download the Windows x64 archive from GitHub Releases, verify it with
+`checksums.txt`, extract it, and place `flora-server.exe` on `PATH`. A Scoop bucket
+template lives in `packaging/scoop/bucket`. After synchronizing it to
+`flora-suite/scoop-bucket` and replacing its release SHA-256 placeholder:
+
+```powershell
+scoop bucket add flora-suite https://github.com/flora-suite/scoop-bucket
+scoop install flora-server
+```
+
+### Homebrew (macOS)
+
+`packaging/homebrew/Formula/flora-server.rb` is a formula template. Sync it to the
+separate `flora-suite/homebrew-tap` repository and replace the version and two
+archive SHA-256 placeholders for each release. Users can then run:
+
+```sh
+brew install flora-suite/tap/flora-server
+```
+
+### Debian and RPM packages
+
+Each release also includes Linux x64 glibc `.deb` and `.rpm` assets. Download the
+matching asset and install it locally, for example:
+
+```sh
+sudo dpkg -i flora-server-<version>-linux-x64.deb
+sudo dnf install ./flora-server-<version>-linux-x64.rpm
+```
+
+These packages install `/usr/bin/flora-server`; remove them with your distribution's
+package manager. No online APT or RPM repository is provided yet. Repository
+metadata may later be published through GitHub Pages in `flora-suite/packages` to
+support `apt install` and `dnf install`.
+
+### Supported binaries
+
+| Platform | Architectures | Compatibility |
+|----------|--------------|---------------|
+| Linux | x64, arm64 | glibc; x64 glibc uses Bun's baseline CPU target |
+| Linux | x64, arm64 | musl builds for Alpine; x64 uses Bun's baseline CPU target |
+| macOS | x64, arm64 | Intel and Apple Silicon |
+| Windows | x64, arm64 | x64 uses Bun's baseline CPU target |
+
+All archives contain only the executable plus the repository README and license
+when present, so they can be extracted directly into a directory on `PATH`.
+
 ### Full Docker Development
 
 ```bash
@@ -104,6 +182,8 @@ flora-server/
 bun run dev              # Start dev server (hot-reload)
 bun run start            # Start production server
 bun run build            # Build for production
+bun run release:build    # Compile all standalone binaries into dist/bin
+bun run release:package  # Build all release archives, checksums, .deb, and .rpm
 
 # Database
 bun run db:generate      # Generate migrations
