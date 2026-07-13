@@ -717,4 +717,71 @@ describe("RecordingService", () => {
       }
     });
   });
+
+  describe("multipart upload lifecycle", () => {
+    async function createSession() {
+      const user = createTestUser();
+      const device = createTestDevice({ userId: user.id });
+      getMockStore().users.set(user.id, user);
+      getMockStore().devices.set(device.id, device);
+      const result = await recordingService.initMultipartUpload(device.id, user.id, {
+        filename: "recording.mcap",
+        size: 2,
+        checksum: "sha256:a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222",
+        fileType: "mcap",
+      });
+      return { user, device, uploadId: result.uploadId };
+    }
+
+    test("tracks chunks idempotently and completes a verified upload", async () => {
+      const { device, uploadId } = await createSession();
+      mockStorageService.download.mockResolvedValue(new Uint8Array([1, 2]));
+
+      const first = await recordingService.uploadChunk(uploadId, device.id, 0, new Uint8Array([1, 2]));
+      await recordingService.uploadChunk(uploadId, device.id, 0, new Uint8Array([1, 2]));
+      const status = await recordingService.getUploadStatus(uploadId, device.id);
+      const result = await recordingService.completeMultipartUpload(uploadId, device.id, {
+        parts: [{ index: 0, etag: first.etag }],
+      });
+
+      expect(status.uploadedChunks).toEqual([0]);
+      expect(result.recordingId).toBeDefined();
+      expect(getMockStore().uploadSessions.get(uploadId)?.status).toBe("completed");
+    });
+
+    test("rejects a completion request with mismatched parts", async () => {
+      const { device, uploadId } = await createSession();
+      await recordingService.uploadChunk(uploadId, device.id, 0, new Uint8Array([1, 2]));
+
+      await expect(recordingService.completeMultipartUpload(uploadId, device.id, {
+        parts: [{ index: 0, etag: "incorrect" }],
+      })).rejects.toMatchObject({ code: "INVALID_UPLOAD_PARTS" });
+    });
+
+    test("aborts and removes the final object when checksum verification fails", async () => {
+      const { device, uploadId } = await createSession();
+      const part = await recordingService.uploadChunk(uploadId, device.id, 0, new Uint8Array([1, 2]));
+      mockStorageService.download.mockResolvedValue(new Uint8Array([9, 9]));
+
+      await expect(recordingService.completeMultipartUpload(uploadId, device.id, {
+        parts: [{ index: 0, etag: part.etag }],
+      })).rejects.toMatchObject({ code: "CHECKSUM_MISMATCH" });
+
+      expect(mockStorageService.delete).toHaveBeenCalled();
+      expect(getMockStore().uploadSessions.get(uploadId)?.status).toBe("aborted");
+    });
+
+    test("does not expose sessions to a different device", async () => {
+      const { uploadId } = await createSession();
+      await expect(recordingService.getUploadStatus(uploadId, "other-device"))
+        .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+    });
+
+    test("aborts an in-progress upload", async () => {
+      const { device, uploadId } = await createSession();
+      await recordingService.abortMultipartUpload(uploadId, device.id);
+      expect(mockStorageService.abortMultipartUpload).toHaveBeenCalled();
+      expect(getMockStore().uploadSessions.get(uploadId)?.status).toBe("aborted");
+    });
+  });
 });

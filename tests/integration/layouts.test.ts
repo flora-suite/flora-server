@@ -11,6 +11,15 @@ import { createTestClient, createAuthHeaders } from "../helpers";
 
 const hasTestDb = !!process.env.TEST_WITH_DB;
 
+async function createRegisteredHeaders() {
+  const email = `layouts-${crypto.randomUUID()}@example.com`;
+  const password = "layout-test-password";
+  const register = await createTestClient().post("/api/auth/register", { email, password });
+  expect(register.status).toBe(201);
+  const body = await register.json() as { accessToken: string };
+  return { Authorization: `Bearer ${body.accessToken}` };
+}
+
 describe("Layouts API", () => {
   const client = createTestClient();
 
@@ -128,7 +137,7 @@ describe("Layouts API", () => {
     });
 
     test.skipIf(!hasTestDb)("should create layout successfully", async () => {
-      const headers = await createAuthHeaders("test-user-id", "test@example.com");
+      const headers = await createRegisteredHeaders();
       const res = await client.post(
         "/api/layouts",
         {
@@ -206,9 +215,7 @@ describe("Layouts API", () => {
         headers,
       });
 
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.deleted).toBe(false);
+      expect(res.status).toBe(404);
     });
   });
 });

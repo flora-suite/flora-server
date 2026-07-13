@@ -145,6 +145,17 @@ function toRecordingResponse(recording: RecordingWithDevice): RecordingResponse 
   };
 }
 
+function normalizeSha256(checksum: string): string {
+  return checksum.toLowerCase().replace(/^sha256:/, "");
+}
+
+async function verifyChecksum(key: string, expectedChecksum: string): Promise<boolean> {
+  const data = await storageService.download(key);
+  const hasher = new Bun.CryptoHasher("sha256");
+  hasher.update(data);
+  return hasher.digest("hex") === normalizeSha256(expectedChecksum);
+}
+
 // ===== Service =====
 
 export const recordingService = {
@@ -317,6 +328,10 @@ export const recordingService = {
       throw new AppError("UPLOAD_ABORTED", "Upload was aborted", 400);
     }
 
+    if (new Date() > session.expiresAt) {
+      throw new AppError("UPLOAD_EXPIRED", "Upload session has expired", 410);
+    }
+
     // Verify all chunks are uploaded
     const uploadedIndices = new Set(
       (session.uploadedChunks ?? []).map((c) => c.index)
@@ -337,6 +352,21 @@ export const recordingService = {
       );
     }
 
+    const uploadedChunks = new Map(
+      (session.uploadedChunks ?? []).map((chunk) => [chunk.index, chunk.etag])
+    );
+    if (
+      input.parts.length !== session.totalChunks ||
+      new Set(input.parts.map((part) => part.index)).size !== input.parts.length ||
+      input.parts.some((part) => uploadedChunks.get(part.index) !== part.etag)
+    ) {
+      throw new AppError(
+        "INVALID_UPLOAD_PARTS",
+        "Upload parts do not match the uploaded chunks",
+        400
+      );
+    }
+
     // Mark session as completing
     await recordingRepository.updateSession(uploadId, { status: "completing" });
 
@@ -352,6 +382,12 @@ export const recordingService = {
         session.s3UploadId!,
         parts
       );
+
+      if (!(await verifyChecksum(result.key, session.checksum))) {
+        await storageService.delete(result.key);
+        await recordingRepository.updateSession(uploadId, { status: "aborted" });
+        throw new AppError("CHECKSUM_MISMATCH", "Uploaded file checksum does not match", 400);
+      }
 
       // Create recording record
       const recordingId = generateId();
@@ -392,8 +428,10 @@ export const recordingService = {
         createdAt: recording.createdAt.toISOString(),
       };
     } catch (error) {
-      // Reset session status on error
-      await recordingRepository.updateSession(uploadId, { status: "uploading" });
+      // Keep checksum failures aborted so they cannot later be completed as valid files.
+      if (!(error instanceof AppError && error.code === "CHECKSUM_MISMATCH")) {
+        await recordingRepository.updateSession(uploadId, { status: "uploading" });
+      }
       throw error;
     }
   },

@@ -28,7 +28,7 @@ function createLayoutRepositoryMock() {
       return mockStore.layouts.get(id) ?? null;
     },
 
-    async findByIdAndUserId(id: string, userId: string) {
+    async findByIdWithAccess(id: string, userId: string) {
       const layout = mockStore.layouts.get(id);
       if (!layout || layout.userId !== userId) {
         return null;
@@ -36,10 +36,19 @@ function createLayoutRepositoryMock() {
       return layout;
     },
 
-    async findByUserId(userId: string) {
+    async findPersonalLayouts(userId: string) {
       return Array.from(mockStore.layouts.values()).filter(
-        (l) => l.userId === userId
+        (l) => l.userId === userId && (l.orgId ?? null) === null
       );
+    },
+
+    async findByOrgId(orgId: string, userId: string) {
+      const isMember = Array.from(mockStore.orgMembers.values()).some(
+        (member) => member.orgId === orgId && member.userId === userId
+      );
+      return isMember
+        ? Array.from(mockStore.layouts.values()).filter((layout) => layout.orgId === orgId)
+        : [];
     },
 
     async create(data: {
@@ -74,12 +83,20 @@ function createLayoutRepositoryMock() {
       return updated;
     },
 
+    async updateWithPermission(id: string, userId: string, data: Partial<{ name: string; permission: string; data: unknown; savedAt: Date }>) {
+      return this.update(id, userId, data);
+    },
+
     async delete(id: string, userId: string) {
       const layout = mockStore.layouts.get(id);
       if (!layout || layout.userId !== userId) {
         return false;
       }
       return mockStore.layouts.delete(id);
+    },
+
+    async deleteWithPermission(id: string, userId: string) {
+      return this.delete(id, userId);
     },
 
     async deleteAllByUserId(userId: string) {
@@ -485,16 +502,15 @@ describe("LayoutService", () => {
       expect(getMockStore().layouts.has(layout.id)).toBe(false);
     });
 
-    test("should return false for non-existent layout", async () => {
+    test("should report a missing layout", async () => {
       const user = createTestUser();
       getMockStore().users.set(user.id, user);
 
-      const result = await layoutService.deleteLayout("nonexistent-id", user.id);
-
-      expect(result).toBe(false);
+      await expect(layoutService.deleteLayout("nonexistent-id", user.id))
+        .rejects.toMatchObject({ code: "LAYOUT_NOT_FOUND" });
     });
 
-    test("should return false for layout belonging to other user", async () => {
+    test("should report a layout belonging to another user as inaccessible", async () => {
       const user1 = createTestUser();
       const user2 = createTestUser();
       getMockStore().users.set(user1.id, user1);
@@ -503,9 +519,8 @@ describe("LayoutService", () => {
       const layout = createTestLayout({ userId: user1.id });
       getMockStore().layouts.set(layout.id, layout);
 
-      const result = await layoutService.deleteLayout(layout.id, user2.id);
-
-      expect(result).toBe(false);
+      await expect(layoutService.deleteLayout(layout.id, user2.id))
+        .rejects.toMatchObject({ code: "LAYOUT_NOT_FOUND" });
       expect(getMockStore().layouts.has(layout.id)).toBe(true); // Layout should still exist
     });
   });

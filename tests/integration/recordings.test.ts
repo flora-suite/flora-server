@@ -92,9 +92,7 @@ describe("Recordings API", () => {
         headers,
       });
 
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.deleted).toBe(false);
+      expect(res.status).toBe(404);
     });
   });
 

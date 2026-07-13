@@ -199,6 +199,10 @@ bun run typecheck        # TypeScript check
 bun run lint             # ESLint check
 bun run lint:fix         # ESLint fix
 
+# Tests
+bun run test             # Unit/integration tests with isolated Bun processes
+bun run test:db          # Start an isolated flora_test database, migrate, and run all tests including E2E
+
 # Docker
 bun run docker:dev       # Start dev environment
 bun run docker:dev:db    # Start database only

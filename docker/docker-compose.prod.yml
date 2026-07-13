@@ -1,0 +1,220 @@
+# ============================================
+# Flora Server - Production Environment
+# Usage: bun run docker:prod
+#
+# Requires: docker/.env.prod (never commit this file)
+# Copy from:  docker/.env.prod.example and fill in secrets
+# ============================================
+
+services:
+  # ==========================================
+  # Flora Server (Production)
+  # ==========================================
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: flora-server:${APP_VERSION:-latest}
+    container_name: flora-server
+    expose:
+      - "3000"
+    # Non-sensitive config is inlined with safe defaults.
+    # Secrets are loaded exclusively from .env.prod (see env_file below).
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - JWT_ACCESS_EXPIRES_IN=${JWT_ACCESS_EXPIRES_IN:-15m}
+      - JWT_REFRESH_EXPIRES_IN=${JWT_REFRESH_EXPIRES_IN:-7d}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://app.flora.fan}
+      - S3_REGION=${S3_REGION:-us-east-1}
+      - S3_BUCKET=${S3_BUCKET:-flora-recordings}
+      - UPLOAD_CHUNK_SIZE=${UPLOAD_CHUNK_SIZE:-10485760}
+      - UPLOAD_MAX_CONCURRENT=${UPLOAD_MAX_CONCURRENT:-2}
+      - UPLOAD_MAX_FILE_SIZE=${UPLOAD_MAX_FILE_SIZE:-10737418240}
+      - UPLOAD_SESSION_EXPIRY_HOURS=${UPLOAD_SESSION_EXPIRY_HOURS:-24}
+      - DEVICE_REGISTRATION_EXPIRY_MINUTES=${DEVICE_REGISTRATION_EXPIRY_MINUTES:-15}
+    # Secrets: loaded from an untracked file, never hardcoded here.
+    # Variables defined here override same-named vars in env_file.
+    env_file:
+      - path: .env.prod
+        required: true
+    volumes:
+      # Persist local upload fallback storage across app container recreation.
+      - ../data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - flora-network
+      - web
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=web"
+      - "traefik.http.routers.flora-api.rule=Host(`api.flora.fan`)"
+      - "traefik.http.routers.flora-api.entrypoints=websecure"
+      - "traefik.http.routers.flora-api.tls=true"
+      - "traefik.http.routers.flora-api.tls.certresolver=letsencrypt"
+      - "traefik.http.services.flora-api.loadbalancer.server.port=3000"
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 128M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # ==========================================
+  # PostgreSQL Database
+  # ==========================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: flora-postgres-prod
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-flora}
+      - POSTGRES_DB=${POSTGRES_DB:-flora}
+    env_file:
+      - path: .env.prod
+        required: true
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flora -d flora"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - flora-network
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # ==========================================
+  # Redis
+  # ==========================================
+  redis:
+    image: redis:7-alpine
+    container_name: flora-redis-prod
+    # REDIS_PASSWORD is injected from .env.prod at runtime via entrypoint
+    entrypoint: >
+      sh -c 'redis-server
+      --appendonly yes
+      --requirepass "$$REDIS_PASSWORD"
+      --maxmemory 200mb
+      --maxmemory-policy allkeys-lru'
+    env_file:
+      - path: .env.prod
+        required: true
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - flora-network
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  # ==========================================
+  # MinIO (S3-compatible storage)
+  # Only used when self-hosting storage.
+  # Skip this service when using AWS S3 / R2.
+  # Activate with: --profile minio
+  # ==========================================
+  minio:
+    image: minio/minio:latest
+    container_name: flora-minio-prod
+    ports:
+      - "9000:9000"
+    env_file:
+      - path: .env.prod
+        required: true
+    volumes:
+      - minio-data:/data
+    command: server /data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    networks:
+      - flora-network
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+    profiles:
+      - minio
+
+  # ==========================================
+  # MinIO bucket initializer (one-shot)
+  # ==========================================
+  minio-init:
+    image: minio/mc:latest
+    container_name: flora-minio-init-prod
+    depends_on:
+      minio:
+        condition: service_healthy
+    env_file:
+      - path: .env.prod
+        required: true
+    entrypoint: >
+      /bin/sh -c "
+        mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD &&
+        mc mb --ignore-existing local/$${S3_BUCKET:-flora-recordings} &&
+        echo 'MinIO bucket initialized'
+      "
+    networks:
+      - flora-network
+    restart: "no"
+    profiles:
+      - minio
+
+networks:
+  flora-network:
+    driver: bridge
+  web:
+    external: true
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:

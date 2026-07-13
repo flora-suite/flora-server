@@ -11,6 +11,15 @@ import { createTestClient, createAuthHeaders } from "../helpers";
 
 const hasTestDb = !!process.env.TEST_WITH_DB;
 
+async function createRegisteredHeaders() {
+  const email = `orgs-${crypto.randomUUID()}@example.com`;
+  const password = "organization-test-password";
+  const register = await createTestClient().post("/api/auth/register", { email, password });
+  expect(register.status).toBe(201);
+  const body = await register.json() as { accessToken: string };
+  return { Authorization: `Bearer ${body.accessToken}` };
+}
+
 describe("Organizations API", () => {
   const client = createTestClient();
 
@@ -30,12 +39,12 @@ describe("Organizations API", () => {
     });
 
     test.skipIf(!hasTestDb)("should return orgs for authenticated user", async () => {
-      const headers = await createAuthHeaders("test-user-id", "test@example.com");
+      const headers = await createRegisteredHeaders();
       const res = await client.get("/api/orgs", { headers });
 
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(Array.isArray(body)).toBe(true);
+      expect(Array.isArray(body.data)).toBe(true);
     });
   });
 
@@ -49,7 +58,7 @@ describe("Organizations API", () => {
     });
 
     test("should reject missing required fields", async () => {
-      const headers = await createAuthHeaders("test-user-id", "test@example.com");
+      const headers = await createRegisteredHeaders();
       const res = await client.post("/api/orgs", {}, { headers });
 
       expect(res.status).toBe(400);
@@ -78,7 +87,7 @@ describe("Organizations API", () => {
     });
 
     test.skipIf(!hasTestDb)("should create org successfully", async () => {
-      const headers = await createAuthHeaders("test-user-id", "test@example.com");
+      const headers = await createRegisteredHeaders();
       const res = await client.post(
         "/api/orgs",
         { name: "Test Organization" },
@@ -123,8 +132,8 @@ describe("Organizations API", () => {
         { headers }
       );
 
-      // Empty update might be allowed or rejected depending on schema
-      expect([200, 400, 404, 500]).toContain(res.status);
+      // The authenticated user may not own the test organization.
+      expect([200, 400, 403, 404, 500]).toContain(res.status);
     });
 
     test("should reject name that is too long", async () => {
@@ -146,7 +155,7 @@ describe("Organizations API", () => {
         { headers }
       );
 
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(403);
     });
   });
 
@@ -163,7 +172,7 @@ describe("Organizations API", () => {
         headers,
       });
 
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(403);
     });
   });
 
@@ -180,7 +189,7 @@ describe("Organizations API", () => {
         headers,
       });
 
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(403);
     });
   });
 
@@ -283,7 +292,7 @@ describe("Organizations API", () => {
         { headers }
       );
 
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(403);
     });
   });
 
@@ -301,7 +310,7 @@ describe("Organizations API", () => {
         { headers }
       );
 
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(403);
     });
   });
 });

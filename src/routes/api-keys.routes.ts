@@ -21,6 +21,9 @@ const createApiKeySchema = z.object({
 apiKeyRoutes.get("/", async (c) => {
   const user = c.get("user");
   const orgId = c.req.param("orgId");
+  if (!orgId) {
+    return c.json({ error: { code: "INVALID_REQUEST", message: "Organization ID is required" } }, 400);
+  }
   const keys = await apiKeyService.getApiKeys(orgId, user.sub);
   return c.json({ data: keys });
 });
@@ -32,6 +35,9 @@ apiKeyRoutes.get("/", async (c) => {
 apiKeyRoutes.post("/", zValidator("json", createApiKeySchema), async (c) => {
   const user = c.get("user");
   const orgId = c.req.param("orgId");
+  if (!orgId) {
+    return c.json({ error: { code: "INVALID_REQUEST", message: "Organization ID is required" } }, 400);
+  }
   const { name } = c.req.valid("json");
   const result = await apiKeyService.createApiKey(orgId, user.sub, name);
   return c.json({ data: result }, 201);
@@ -44,6 +50,9 @@ apiKeyRoutes.post("/", zValidator("json", createApiKeySchema), async (c) => {
 apiKeyRoutes.delete("/:keyId", async (c) => {
   const user = c.get("user");
   const orgId = c.req.param("orgId");
+  if (!orgId) {
+    return c.json({ error: { code: "INVALID_REQUEST", message: "Organization ID is required" } }, 400);
+  }
   const keyId = c.req.param("keyId");
   await apiKeyService.deleteApiKey(orgId, user.sub, keyId);
   return c.json({ success: true });
