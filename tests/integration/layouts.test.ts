@@ -115,8 +115,8 @@ describe("Layouts API", () => {
       expect(res.status).toBe(400);
     });
 
-    test("should accept valid permission values", async () => {
-      const headers = await createAuthHeaders("test-user-id", "test@example.com");
+    test.skipIf(!hasTestDb)("should accept valid permission values", async () => {
+      const headers = await createRegisteredHeaders();
       const permissions = ["CREATOR_WRITE", "ORG_READ", "ORG_WRITE"];
 
       for (const permission of permissions) {
@@ -131,8 +131,7 @@ describe("Layouts API", () => {
           { headers }
         );
 
-        // Will be 201 (created) or 500 (db error) depending on DB availability
-        expect([201, 500]).toContain(res.status);
+        expect(res.status).toBe(201);
       }
     });
 
