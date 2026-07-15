@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "bun run --hot src/index.ts",
     "start": "bun run src/index.ts",
-    "build": "bun build src/index.ts --outdir ./dist --target bun",
+    "build": "bun run build:binary",
+    "build:binary": "bun build src/index.ts --compile --minify --outfile ./dist/flora-server",
     "release:build": "bun run scripts/release.ts --build-only",
     "release:package": "bun run scripts/release.ts",
     "db:generate": "drizzle-kit generate",

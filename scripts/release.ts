@@ -34,11 +34,12 @@ function sha256(file: string) {
   return new TextDecoder().decode(result.stdout).trim().split(/\s+/)[0];
 }
 
-function copyReleaseDocs(stage: string) {
+function copyReleaseFiles(stage: string) {
   for (const name of ["README.md", "LICENSE", "LICENSE.md"]) {
     const source = join(root, name);
     if (existsSync(source)) cpSync(source, join(stage, name));
   }
+  cpSync(join(root, "packaging", "runtime", "flora-server.env.example"), join(stage, "flora-server.env.example"));
 }
 
 function makeArchive(target: (typeof targets)[number], executable: string) {
@@ -47,7 +48,7 @@ function makeArchive(target: (typeof targets)[number], executable: string) {
   rmSync(stage, { recursive: true, force: true });
   mkdirSync(stage, { recursive: true });
   cpSync(executable, join(stage, target.id.startsWith("windows") ? `${app}.exe` : app));
-  copyReleaseDocs(stage);
+  copyReleaseFiles(stage);
   if (target.archive === "tar.gz") run(["tar", "-C", stage, "-czf", join(dist, archiveName), "."]);
   else run(["zip", "-q", "-j", join(dist, archiveName), ...readdirSync(stage).map((file) => join(stage, file))]);
   rmSync(stage, { recursive: true, force: true });
@@ -58,7 +59,9 @@ async function buildDeb(executable: string) {
   rmSync(packageRoot, { recursive: true, force: true });
   mkdirSync(join(packageRoot, "DEBIAN"), { recursive: true });
   mkdirSync(join(packageRoot, "usr", "bin"), { recursive: true });
+  mkdirSync(join(packageRoot, "etc", app), { recursive: true });
   cpSync(executable, join(packageRoot, "usr", "bin", app));
+  cpSync(join(root, "packaging", "runtime", "flora-server.env.example"), join(packageRoot, "etc", app, "flora-server.env.example"));
   await Bun.write(join(packageRoot, "DEBIAN", "control"), `Package: ${app}\nVersion: ${version}\nSection: net\nPriority: optional\nArchitecture: amd64\nMaintainer: Flora Suite <maintainers@example.invalid>\nDescription: Flora Server API service\n`);
   run(["dpkg-deb", "--build", "--root-owner-group", packageRoot, join(dist, `${app}-${version}-linux-x64.deb`)]);
   rmSync(packageRoot, { recursive: true, force: true });
@@ -71,8 +74,9 @@ async function buildRpm(executable: string) {
   mkdirSync(sourceRoot, { recursive: true });
   mkdirSync(join(rpmRoot, "SPECS"), { recursive: true });
   cpSync(executable, join(sourceRoot, app));
+  cpSync(join(root, "packaging", "runtime", "flora-server.env.example"), join(sourceRoot, "flora-server.env.example"));
   run(["tar", "-C", join(rpmRoot, "SOURCES"), "-czf", join(rpmRoot, "SOURCES", `${app}-${version}.tar.gz`), `${app}-${version}`]);
-  await Bun.write(join(rpmRoot, "SPECS", `${app}.spec`), `Name: ${app}\nVersion: ${version}\nRelease: 1%{?dist}\nSummary: Flora Server API service\nLicense: MIT\nSource0: %{name}-%{version}.tar.gz\nBuildArch: x86_64\n\n%description\nFlora Server API service.\n\n%prep\n%setup -q\n\n%install\nmkdir -p %{buildroot}/usr/bin\ninstall -m 0755 ${app} %{buildroot}/usr/bin/${app}\n\n%files\n/usr/bin/${app}\n`);
+  await Bun.write(join(rpmRoot, "SPECS", `${app}.spec`), `Name: ${app}\nVersion: ${version}\nRelease: 1%{?dist}\nSummary: Flora Server API service\nLicense: MIT\nSource0: %{name}-%{version}.tar.gz\nBuildArch: x86_64\n\n%description\nFlora Server API service.\n\n%prep\n%setup -q\n\n%install\nmkdir -p %{buildroot}/usr/bin %{buildroot}/etc/${app}\ninstall -m 0755 ${app} %{buildroot}/usr/bin/${app}\ninstall -m 0644 flora-server.env.example %{buildroot}/etc/${app}/flora-server.env.example\n\n%files\n/usr/bin/${app}\n%config(noreplace) /etc/${app}/flora-server.env.example\n`);
   run(["rpmbuild", "--define", `_topdir ${rpmRoot}`, "-bb", join(rpmRoot, "SPECS", `${app}.spec`)]);
   const rpmDir = join(rpmRoot, "RPMS", "x86_64");
   const rpm = readdirSync(rpmDir).find((name) => name.endsWith(".rpm"));

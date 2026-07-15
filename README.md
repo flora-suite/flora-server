@@ -120,8 +120,11 @@ support `apt install` and `dnf install`.
 | macOS | x64, arm64 | Intel and Apple Silicon |
 | Windows | x64, arm64 | x64 uses Bun's baseline CPU target |
 
-All archives contain only the executable plus the repository README and license
-when present, so they can be extracted directly into a directory on `PATH`.
+Every archive contains the executable, documentation, and
+`flora-server.env.example`; it does not include source code, Bun, dependencies, or
+credentials. Copy the template to `.env` beside the executable and replace its
+placeholder values before starting the server from that directory, or load those
+values through your service manager's environment-file mechanism.
 
 ### Full Docker Development
 
@@ -181,7 +184,7 @@ flora-server/
 # Development
 bun run dev              # Start dev server (hot-reload)
 bun run start            # Start production server
-bun run build            # Build for production
+bun run build            # Build one standalone executable for the current platform
 bun run release:build    # Compile all standalone binaries into dist/bin
 bun run release:package  # Build all release archives, checksums, .deb, and .rpm
 
@@ -229,9 +232,11 @@ bun run docker:prod      # Start production environment
 | `minio` | 9000/9001 | S3-compatible storage |
 | `drizzle-studio` | 4983 | Database GUI (optional) |
 
-### Production (`docker/docker-compose.prod.yml`)
+### Production image
 
-Optimized for production with resource limits and security configurations.
+The production Docker image compiles the Alpine-compatible standalone binary during
+its build and copies only `/usr/local/bin/flora-server` into the final image. The
+final image contains neither Bun, `node_modules`, nor application source code.
 
 ## License
 

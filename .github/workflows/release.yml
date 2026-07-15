@@ -45,9 +45,13 @@ jobs:
         run: |
           for asset in dist/*.tar.gz dist/*.zip dist/*.deb dist/*.rpm; do test -s "$asset"; done
           tar -tzf dist/flora-server-${TAG#v}-linux-x64.tar.gz | grep -qx './flora-server'
+          tar -tzf dist/flora-server-${TAG#v}-linux-x64.tar.gz | grep -qx './flora-server.env.example'
           unzip -Z1 dist/flora-server-${TAG#v}-windows-x64.zip | grep -qx 'flora-server.exe'
+          unzip -Z1 dist/flora-server-${TAG#v}-windows-x64.zip | grep -qx 'flora-server.env.example'
           dpkg-deb -c dist/flora-server-${TAG#v}-linux-x64.deb | grep -q 'usr/bin/flora-server'
+          dpkg-deb -c dist/flora-server-${TAG#v}-linux-x64.deb | grep -q 'etc/flora-server/flora-server.env.example'
           rpm -qlp dist/flora-server-${TAG#v}-linux-x64.rpm | grep -qx '/usr/bin/flora-server'
+          rpm -qlp dist/flora-server-${TAG#v}-linux-x64.rpm | grep -qx '/etc/flora-server/flora-server.env.example'
           (cd dist && sha256sum -c checksums.txt)
       - name: Create GitHub Release
         env:
