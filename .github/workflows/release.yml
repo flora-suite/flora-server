@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   release:
@@ -53,6 +54,29 @@ jobs:
           rpm -qlp dist/flora-server-${TAG#v}-linux-x64.rpm | grep -qx '/usr/bin/flora-server'
           rpm -qlp dist/flora-server-${TAG#v}-linux-x64.rpm | grep -qx '/etc/flora-server/flora-server.env.example'
           (cd dist && sha256sum -c checksums.txt)
+      - name: Build and publish GHCR image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY}"
+          VERSION="${TAG#v}"
+          REVISION="$(git rev-parse HEAD)"
+
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker build \
+            --build-arg "APP_VERSION=$VERSION" \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=$REVISION" \
+            --label "org.opencontainers.image.version=$TAG" \
+            --tag "$IMAGE:$TAG" \
+            --tag "$IMAGE:$VERSION" \
+            --tag "$IMAGE:latest" \
+            .
+          docker run --rm "$IMAGE:$TAG" --version
+          docker push "$IMAGE:$TAG"
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:latest"
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
