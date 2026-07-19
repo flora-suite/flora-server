@@ -70,13 +70,18 @@ async function buildDeb(executable: string) {
 async function buildRpm(executable: string) {
   const rpmRoot = join(dist, ".rpmbuild");
   const sourceRoot = join(rpmRoot, "SOURCES", `${app}-${version}`);
+  const [baseVersion, prerelease] = version.split("-", 2);
+  const rpmVersion = baseVersion.replace(/\+.*/, "");
+  const rpmRelease = prerelease
+    ? `0.${prerelease.replace(/[^A-Za-z0-9.]/g, ".")}%{?dist}`
+    : "1%{?dist}";
   rmSync(rpmRoot, { recursive: true, force: true });
   mkdirSync(sourceRoot, { recursive: true });
   mkdirSync(join(rpmRoot, "SPECS"), { recursive: true });
   cpSync(executable, join(sourceRoot, app));
   cpSync(join(root, "packaging", "runtime", "flora-server.env.example"), join(sourceRoot, "flora-server.env.example"));
   run(["tar", "-C", join(rpmRoot, "SOURCES"), "-czf", join(rpmRoot, "SOURCES", `${app}-${version}.tar.gz`), `${app}-${version}`]);
-  await Bun.write(join(rpmRoot, "SPECS", `${app}.spec`), `Name: ${app}\nVersion: ${version}\nRelease: 1%{?dist}\nSummary: Flora Server API service\nLicense: MIT\nSource0: %{name}-%{version}.tar.gz\nBuildArch: x86_64\n\n%description\nFlora Server API service.\n\n%prep\n%setup -q\n\n%install\nmkdir -p %{buildroot}/usr/bin %{buildroot}/etc/${app}\ninstall -m 0755 ${app} %{buildroot}/usr/bin/${app}\ninstall -m 0644 flora-server.env.example %{buildroot}/etc/${app}/flora-server.env.example\n\n%files\n/usr/bin/${app}\n%config(noreplace) /etc/${app}/flora-server.env.example\n`);
+  await Bun.write(join(rpmRoot, "SPECS", `${app}.spec`), `Name: ${app}\nVersion: ${rpmVersion}\nRelease: ${rpmRelease}\nSummary: Flora Server API service\nLicense: MIT\nSource0: ${app}-${version}.tar.gz\nBuildArch: x86_64\n\n%description\nFlora Server API service.\n\n%prep\n%setup -q -n ${app}-${version}\n\n%install\nmkdir -p %{buildroot}/usr/bin %{buildroot}/etc/${app}\ninstall -m 0755 ${app} %{buildroot}/usr/bin/${app}\ninstall -m 0644 flora-server.env.example %{buildroot}/etc/${app}/flora-server.env.example\n\n%files\n/usr/bin/${app}\n%config(noreplace) /etc/${app}/flora-server.env.example\n`);
   run(["rpmbuild", "--define", `_topdir ${rpmRoot}`, "-bb", join(rpmRoot, "SPECS", `${app}.spec`)]);
   const rpmDir = join(rpmRoot, "RPMS", "x86_64");
   const rpm = readdirSync(rpmDir).find((name) => name.endsWith(".rpm"));
