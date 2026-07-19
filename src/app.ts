@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { logger, cors, errorHandler } from "./middleware";
 import { routes } from "./routes";
+import { APP_VERSION } from "./version";
 
 const app = new Hono();
 
@@ -15,7 +16,7 @@ app.route("/api", routes);
 app.get("/", (c) => {
   return c.json({
     name: "Flora Server",
-    version: "0.1.0",
+    version: APP_VERSION,
     documentation: "/api/health",
   });
 });

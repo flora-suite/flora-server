@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "description": "Flora Server API service",
+  "homepage": "https://github.com/flora-suite/flora-server",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/flora-suite/flora-server/releases/download/v0.1.0/flora-server-0.1.0-windows-x64.zip",
+      "hash": "REPLACE_WITH_WINDOWS_X64_ARCHIVE_SHA256"
+    }
+  },
+  "bin": "flora-server.exe",
+  "checkver": {
+    "github": "https://github.com/flora-suite/flora-server"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/flora-suite/flora-server/releases/download/v$version/flora-server-$version-windows-x64.zip"
+      }
+    }
+  }
+}
