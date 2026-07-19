@@ -1,6 +1,13 @@
 import { McapIndexedReader } from "@mcap/core";
 import { Bag } from "@lichtblick/rosbag";
 
+const MCAP_MAGIC = new Uint8Array([0x89, 0x4d, 0x43, 0x41, 0x50, 0x30, 0x0d, 0x0a]);
+const ROSBAG_MAGIC = new TextEncoder().encode("#ROSBAG V2.0\n");
+
+function hasHeader(data: Uint8Array, header: Uint8Array): boolean {
+  return data.length >= header.length && header.every((byte, index) => data[index] === byte);
+}
+
 /**
  * Metadata extracted from a recording file
  */
@@ -65,6 +72,10 @@ class Uint8ArrayBagReader {
 export async function extractMcapMetadata(
   data: Uint8Array
 ): Promise<RecordingFileMetadata | undefined> {
+  if (!hasHeader(data, MCAP_MAGIC)) {
+    return undefined;
+  }
+
   try {
     const readable = new Uint8ArrayReadable(data);
     const reader = await McapIndexedReader.Initialize({ readable });
@@ -136,6 +147,10 @@ export async function extractMcapMetadata(
 export async function extractBagMetadata(
   data: Uint8Array
 ): Promise<RecordingFileMetadata | undefined> {
+  if (!hasHeader(data, ROSBAG_MAGIC)) {
+    return undefined;
+  }
+
   try {
     const reader = new Uint8ArrayBagReader(data);
     const bag = new Bag(reader);

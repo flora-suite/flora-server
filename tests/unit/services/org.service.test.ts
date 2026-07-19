@@ -165,6 +165,13 @@ describe("OrgService", () => {
     mock.module("../../../src/repositories", () => ({
       orgRepository: mockOrgRepository,
       userRepository: mockUserRepository,
+      deviceRepository: { countByOrgId: async () => 0 },
+      recordingRepository: {
+        countByOrgId: async () => 0,
+        getTotalStorageByOrgId: async () => 0,
+      },
+      eventRepository: { countByOrgId: async () => 0 },
+      layoutRepository: { countByOrgId: async () => 0 },
     }));
 
     const module = await import("../../../src/services/org.service");

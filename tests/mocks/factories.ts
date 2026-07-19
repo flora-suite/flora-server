@@ -250,6 +250,7 @@ export function createNewEvent(options: CreateEventOptions = {}): NewDeviceEvent
 export interface CreateLayoutOptions {
   id?: string;
   userId?: string;
+  orgId?: string;
   name?: string;
   permission?: "CREATOR_WRITE" | "ORG_READ" | "ORG_WRITE";
   data?: unknown;
@@ -261,6 +262,7 @@ export function createTestLayout(options: CreateLayoutOptions = {}): Layout {
   return {
     id,
     userId: options.userId ?? generateId(),
+    orgId: options.orgId ?? null,
     name: options.name ?? `Layout ${id.slice(0, 6)}`,
     permission: options.permission ?? "CREATOR_WRITE",
     data: options.data ?? { panels: [] },
@@ -275,6 +277,7 @@ export function createNewLayout(options: CreateLayoutOptions = {}): NewLayout {
   return {
     id,
     userId: options.userId ?? generateId(),
+    orgId: options.orgId,
     name: options.name ?? `Layout ${id.slice(0, 6)}`,
     permission: options.permission,
     data: options.data ?? { panels: [] },

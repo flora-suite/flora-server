@@ -4,13 +4,14 @@ node_modules/
 # Build output
 dist/
 
-# Environment
+# Environment - never commit real secrets
 .env
 .env.local
 .env.*.local
+docker/.env.prod
 
-# Drizzle
-drizzle/
+# Drizzle generated files (keep migrations in git, ignore local cache)
+drizzle/.drizzle/
 
 # IDE
 .idea/

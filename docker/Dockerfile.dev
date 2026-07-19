@@ -1,0 +1,31 @@
+# ============================================
+# Flora Server - Development Dockerfile
+# Hot-reload enabled, all tools included
+# node_modules are managed inside the container
+# ============================================
+
+FROM oven/bun:1.2-alpine
+
+WORKDIR /app
+
+# Install additional tools for development
+RUN apk add --no-cache git curl
+
+# Copy only dependency manifests first
+# Source code will be mounted via docker-compose volumes
+COPY package.json bun.lock ./
+
+# Install all dependencies inside the image layer
+# This ensures node_modules are always available even when src is volume-mounted
+RUN bun install --frozen-lockfile
+
+# Expose application port
+EXPOSE 3000
+
+# Runtime environment defaults for development
+ENV NODE_ENV=development \
+    PORT=3000 \
+    LOG_LEVEL=debug
+
+# Start with hot-reload
+CMD ["bun", "run", "--hot", "src/index.ts"]

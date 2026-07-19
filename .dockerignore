@@ -31,9 +31,6 @@ logs/
 coverage/
 tests/
 
-# Drizzle migrations (copy only when needed)
-drizzle/
-
 # Docker
 docker/
 Dockerfile*

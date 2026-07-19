@@ -1,4 +1,3 @@
-# ============================================
 # Flora Server - production image containing only the compiled executable.
 
 FROM oven/bun:1.3-alpine AS builder
@@ -22,18 +21,24 @@ RUN bun build src/index.ts \
 
 FROM alpine:3.20 AS production
 
+WORKDIR /app
+
 RUN apk add --no-cache ca-certificates && \
     addgroup -g 1001 -S flora && \
-    adduser -S -D -H -u 1001 -G flora flora
+    adduser -S -D -H -u 1001 -G flora flora && \
+    mkdir -p /app/data && \
+    chown -R flora:flora /app
 
 COPY --from=builder --chown=flora:flora /out/flora-server /usr/local/bin/flora-server
 
 USER flora
 
-ENV NODE_ENV=production
-ENV PORT=3000
+ENV NODE_ENV=production \
+    PORT=3000 \
+    LOG_LEVEL=info
 
 EXPOSE 3000
+VOLUME ["/app/data"]
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD wget --no-verbose --tries=1 --spider http://localhost:3000/api/health || exit 1
