@@ -23,7 +23,7 @@ FROM alpine:3.20 AS production
 
 WORKDIR /app
 
-RUN apk add --no-cache ca-certificates && \
+RUN apk add --no-cache ca-certificates libgcc libstdc++ && \
     addgroup -g 1001 -S flora && \
     adduser -S -D -H -u 1001 -G flora flora && \
     mkdir -p /app/data && \
